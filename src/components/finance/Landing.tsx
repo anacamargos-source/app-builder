@@ -2,13 +2,6 @@ import { AuthButtons } from "@/components/finance/AuthButtons";
 import { LumiMark } from "@/components/lumi/LumiMark";
 import { LUMI_GREETING } from "@/lib/lumi/chat-protocol";
 
-const sampleRows = [
-  ["Plaid Checking", "saldo", "US$ 110,00"],
-  ["Plaid Saving", "saldo", "US$ 210,00"],
-  ["Plaid Credit Card", "dívida", "US$ 410,00"],
-  ["Plaid Business Credit Card", "dívida", "US$ 5.020,00"],
-];
-
 export function Landing({ errorDescription, hasError }: { hasError: boolean; errorDescription?: string }) {
   return (
     <div className="min-h-screen">
@@ -24,7 +17,7 @@ export function Landing({ errorDescription, hasError }: { hasError: boolean; err
             Converse com o seu dinheiro.
           </h1>
           <p className="mt-6 max-w-md text-lg text-muted-foreground">
-            Pergunte à Lumi sobre contas, saldos e dívidas e receba respostas claras, em português, com
+            Pergunte à Lumi sobre os gastos e ganhos que você registrou e receba respostas claras, em português, com
             tabelas, cartões e resumos.
           </p>
 
@@ -40,8 +33,8 @@ export function Landing({ errorDescription, hasError }: { hasError: boolean; err
             <AuthButtons />
           </div>
           <p className="mt-4 max-w-md text-sm text-muted-foreground">
-            Modo de demonstração local: a Lumi responde com uma amostra de dados fictícios e ainda não está
-            conectada à Plaid, à Pluggy nem a nenhum banco.
+            A Lumi consulta seus lançamentos em reais. Não há conexão com a Plaid, a Pluggy ou bancos,
+            nem consulta a contas ou saldos bancários.
           </p>
         </div>
 
@@ -51,25 +44,13 @@ export function Landing({ errorDescription, hasError }: { hasError: boolean; err
             <p className="font-display text-lg leading-snug">{LUMI_GREETING}</p>
           </div>
           <p className="mt-5 ml-auto w-fit rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground">
-            Quais são minhas contas?
+            Como estão minhas movimentações por categoria?
           </p>
           <div className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-3">
             <LumiMark className="size-7" />
             <div>
-              <p>A amostra de demonstração tem quatro contas.</p>
-              <ul className="mt-3">
-                {sampleRows.map(([name, label, total]) => (
-                  <li
-                    key={name}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-4 border-t border-dashed py-2 text-sm"
-                  >
-                    <span className="truncate">{name}</span>
-                    <span className="tabular-nums">
-                      <span className="text-muted-foreground">{label}</span> {total}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <p>Entre para consultar seus lançamentos reais.</p>
+              <p className="mt-3 text-sm text-muted-foreground">Registre gastos e ganhos em Lançamentos; depois, pergunte sobre suas movimentações aqui.</p>
             </div>
           </div>
         </div>

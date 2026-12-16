@@ -21,7 +21,7 @@ async function handle(request: Request): Promise<Response> {
 
   const { runLumi } = await import("@/lib/lumi/agent.server");
   const encoder = new TextEncoder();
-  const events = runLumi(session.user.id, parsed.data, request.signal);
+  const events = runLumi(request, parsed.data, request.signal);
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       const { value, done } = await events.next();

@@ -3,9 +3,7 @@ import { z } from "zod";
 export const LUMI_GREETING = "Olá! Sou a Lumi, sua assistente financeira. Como posso ajudar você hoje?";
 
 export const EXAMPLE_QUESTIONS = [
-  "Quais são minhas contas?",
-  "Qual é meu saldo atual?",
-  "Quanto tenho disponível e quanto devo?",
+  "Quanto entrou e quanto saiu neste mês?",
   "Quais foram minhas últimas transações?",
   "Como estão minhas movimentações por categoria?",
 ] as const;

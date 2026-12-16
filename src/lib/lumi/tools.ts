@@ -179,7 +179,7 @@ function transactionView(row: LumiTransaction, accounts: readonly Account[]) {
     categoria: row.category,
     tipo: row.kind === "income" ? "entrada" : "saída",
     valor: formatMoney(row.amount_cents, row.currency),
-    conta: accounts.find((account) => account.id === row.account_id)?.name ?? row.account_id,
+    conta: accounts.find((account) => account.id === row.account_id)?.name ?? "não informada",
   };
 }
 
@@ -192,7 +192,9 @@ export const LUMI_TOOLS: readonly LumiTool[] = [
     description:
       "Lista as contas do usuário com tipo e valores de cada uma: saldo e disponível (contas), dívida, crédito disponível e limite (cartões).",
     inputSchema: schema({}),
-    run: async (source): Promise<AccountsOutput> => ({ contas: (await source.listAccounts()).map(accountView) }),
+    run: async (source): Promise<AccountsOutput | UnavailableOutput> => source.kind === "supabase"
+      ? { disponivel: false, aviso: "Os lançamentos não incluem contas bancárias. Não há contas para consultar." }
+      : { contas: (await source.listAccounts()).map(accountView) },
   },
   {
     name: "consultar_saldos",
@@ -200,7 +202,9 @@ export const LUMI_TOOLS: readonly LumiTool[] = [
     description:
       "Totais já somados, separando dinheiro em conta, dinheiro disponível, dívidas no cartão, crédito disponível e limite de crédito, além dos valores de cada conta.",
     inputSchema: schema({}),
-    run: async (source): Promise<BalancesOutput> => balancesOutput(await source.listAccounts()),
+    run: async (source): Promise<BalancesOutput | UnavailableOutput> => source.kind === "supabase"
+      ? { disponivel: false, aviso: "Os lançamentos não informam saldo bancário, dinheiro disponível, dívidas ou crédito. Consulte as movimentações por categoria para ver entradas e saídas do período." }
+      : balancesOutput(await source.listAccounts()),
   },
   {
     name: "ultimas_transacoes",
@@ -217,7 +221,8 @@ export const LUMI_TOOLS: readonly LumiTool[] = [
       const limit = Math.min(50, Math.max(1, input.limite ?? 10));
       const month = ctx.today.slice(0, 7);
       const range = { from: monthRange(shiftMonth(month, 1 - RECENT_MONTHS)).from, to: monthRange(month).to };
-      const [rows, accounts] = await Promise.all([source.listTransactions(range), source.listAccounts()]);
+      if (source.kind === "supabase" && input.conta_id) return { disponivel: false, aviso: "Os lançamentos não têm conta bancária associada; consulte sem filtro por conta." };
+      const [rows, accounts] = await Promise.all([source.listTransactions({ ...range, limit }), source.listAccounts()]);
       const latest = latestTransactions(rows, limit, input.conta_id);
       return {
         disponivel: true,
@@ -239,6 +244,31 @@ export const LUMI_TOOLS: readonly LumiTool[] = [
       const input = z.object({ mes: z.string().nullish() }).parse(raw);
       if (!source.hasTransactions) return transactionsUnavailable(source);
       const month = isValidMonth(input.mes) ? input.mes : ctx.today.slice(0, 7);
+      if (source.categoryTotals) {
+        const totals = await source.categoryTotals(monthRange(month));
+        const grouped = new Map<string, { income: number; expense: number }>();
+        let income = 0;
+        let expense = 0;
+        for (const row of totals) {
+          const entry = grouped.get(row.category) ?? { income: 0, expense: 0 };
+          if (row.kind === "income") { entry.income += row.total_cents; income += row.total_cents; }
+          else { entry.expense += row.total_cents; expense += row.total_cents; }
+          grouped.set(row.category, entry);
+        }
+        return {
+          disponivel: true,
+          mes: monthLabel(month),
+          resumo: [
+            { rotulo: "Entradas", valor: formatMoney(income, "BRL"), natureza: "dinheiro" },
+            { rotulo: "Saídas", valor: formatMoney(expense, "BRL"), natureza: "divida" },
+            { rotulo: "Resultado dos lançamentos", valor: formatMoney(income - expense, "BRL"), natureza: "dinheiro" },
+          ],
+          observacoes: ["Resultado de entradas menos saídas no período; não é saldo bancário."],
+          contas: [],
+          categorias: [...grouped.entries()].sort((a, b) => b[1].expense + b[1].income - a[1].expense - a[1].income)
+            .map(([categoria, entry]) => ({ categoria, entradas: formatMoney(entry.income, "BRL"), saidas: formatMoney(entry.expense, "BRL") })),
+        };
+      }
       const rows = await source.listTransactions(monthRange(month));
       const currency = rows[0]?.currency ?? "USD";
       return {

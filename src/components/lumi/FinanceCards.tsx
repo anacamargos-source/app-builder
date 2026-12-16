@@ -83,13 +83,13 @@ export function ToolResultCards({ name, output }: { name: string; output: unknow
       <div className="flex items-start gap-3 rounded-xl border border-dashed bg-card p-4 text-sm">
         <CircleSlash className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div>
-          <p className="font-medium">Dado indisponível na demonstração</p>
+          <p className="font-medium">Dado indisponível</p>
           <p className="mt-1 text-muted-foreground">{unavailable.data.aviso}</p>
         </div>
       </div>
     );
   }
-  if (name === "consultar_saldos") {
+  if (name === "consultar_saldos" || name === "movimentacoes_por_categoria") {
     const parsed = balancesOutputSchema.safeParse(output);
     return parsed.success ? <SummaryCards items={parsed.data.resumo} notes={parsed.data.observacoes} /> : null;
   }

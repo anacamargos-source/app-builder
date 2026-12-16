@@ -130,8 +130,8 @@ export function LumiChat({ user }: { user: AppUser }) {
         <p className="mx-auto flex max-w-3xl items-start gap-2 px-4 py-2 text-xs text-muted-foreground sm:text-sm">
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
-            <strong className="font-medium text-foreground">Dados fictícios · demonstração local.</strong>{" "}
-            A Lumi responde com uma amostra de contas e saldos em dólares, guardada no próprio aplicativo. Ela
+            <strong className="font-medium text-foreground">Seus lançamentos · valores em reais.</strong>{" "}
+            A Lumi consulta os gastos e ganhos que você registrou. Contas e saldos bancários não estão disponíveis. Ela
             ainda não está conectada à Plaid, à Pluggy nem a nenhum banco.
           </span>
         </p>
@@ -196,7 +196,7 @@ export function LumiChat({ user }: { user: AppUser }) {
             ref={inputRef}
             autoFocus
             maxLength={MAX_MESSAGE_LENGTH}
-            placeholder="Pergunte sobre contas, saldos e dívidas…"
+            placeholder="Pergunte sobre seus gastos e ganhos…"
             aria-label="Mensagem para a Lumi"
             className="text-base"
           />

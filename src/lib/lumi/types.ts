@@ -1,4 +1,5 @@
 import type { Currency, Kind } from "@/lib/finance";
+import type { CategoryTotal } from "@/lib/transactions";
 
 export type AccountType = "checking" | "savings" | "credit_card";
 
@@ -17,7 +18,7 @@ export type Account = {
 
 export type LumiTransaction = {
   id: string;
-  account_id: string;
+  account_id: string | null;
   /** YYYY-MM-DD */
   date: string;
   description: string;
@@ -38,7 +39,9 @@ export interface FinanceSource {
   readonly kind: "demo" | "mcp" | "supabase";
   /** False when the source has no transaction data at all; tools then report the limitation. */
   readonly hasTransactions: boolean;
+  /** Database aggregates over the whole period, independently of the recent list. */
+  categoryTotals?(range: { from: string; to: string }): Promise<CategoryTotal[]>;
   listAccounts(): Promise<Account[]>;
   /** Transactions with from <= date < to (YYYY-MM-DD), newest first. */
-  listTransactions(range: { from: string; to: string }): Promise<LumiTransaction[]>;
+  listTransactions(range: { from: string; to: string; limit?: number }): Promise<LumiTransaction[]>;
 }
