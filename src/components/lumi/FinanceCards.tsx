@@ -6,9 +6,11 @@ import {
   accountsOutputSchema,
   balancesOutputSchema,
   monthlyComparisonOutputSchema,
+  diagnosisOutputSchema,
   unavailableOutputSchema,
   type AccountView,
   type AmountView,
+  type DiagnosisOutput,
 } from "@/lib/lumi/views";
 
 const TONE: Record<AmountView["natureza"], string> = {
@@ -76,6 +78,68 @@ function SummaryCards({ items, notes }: { items: AmountView[]; notes: string[] }
   );
 }
 
+function DiagnosisCards({ data }: { data: DiagnosisOutput }) {
+  const sections = [
+    { title: "Pontos positivos", items: data.pontos_positivos, empty: "Os registros disponíveis não sustentam um destaque positivo nesta seção." },
+    { title: "Pontos de atenção", items: data.pontos_atencao, empty: "Não há pontos de atenção comprovados para destacar com os dados disponíveis." },
+    { title: "Oportunidades de economia", items: data.oportunidades, empty: "Não há despesas registradas suficientes para sugerir categorias a revisar." },
+  ];
+  return (
+    <section aria-label="Diagnóstico Financeiro" className="grid min-w-0 gap-4">
+      <header>
+        <h3 className="font-display text-xl font-medium">Diagnóstico Financeiro</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{data.mes} · Lançamentos reais em BRL</p>
+      </header>
+      <dl aria-label="Visão geral do diagnóstico" className="grid gap-2 sm:grid-cols-2">
+        {data.visao_geral.map(item => (
+          <div key={item.rotulo} className="min-w-0 rounded-xl border bg-card p-4 shadow-ledger">
+            <dt className="text-xs text-muted-foreground">{item.rotulo}</dt>
+            <dd className="mt-1 font-display text-xl font-medium tabular-nums break-words">{item.valor}</dd>
+          </div>
+        ))}
+      </dl>
+      {sections.map(section => (
+        <section key={section.title} aria-label={section.title} className="min-w-0 rounded-xl border bg-card p-4 shadow-ledger">
+          <h4 className="font-medium">{section.title}</h4>
+          {section.items.length > 0 ? (
+            <ul className="mt-3 grid gap-4">
+              {section.items.map(item => (
+                <li key={item.titulo} className="min-w-0 break-words">
+                  <p className="text-sm font-medium">{item.titulo}</p>
+                  <p className="mt-1 text-sm">{item.evidencia}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{item.orientacao}</p>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mt-2 text-sm text-muted-foreground">{data.tem_lancamentos ? section.empty : "Sem lançamentos no período; análise indisponível."}</p>}
+        </section>
+      ))}
+      {data.historico === "disponivel" && data.categorias.length > 0 && (
+        <section aria-label="Comparação das categorias do diagnóstico" className="rounded-xl border bg-card p-4">
+          <h4 className="font-medium">Despesas por categoria</h4>
+          <p className="mt-1 text-xs text-muted-foreground">{data.mes} em comparação com {data.mes_anterior}</p>
+          <ul className="mt-3 grid gap-3 text-sm">
+            {data.categorias.map(item => (
+              <li key={item.categoria} className="min-w-0 break-words">
+                <p className="font-medium">{item.categoria} · {item.direcao}</p>
+                <p>{item.valor_anterior} → {item.valor_mes}</p>
+                <p className="text-xs text-muted-foreground">Diferença: {item.diferenca} · Variação: {item.variacao_percentual}</p>
+                {item.aviso && <p className="text-xs text-muted-foreground">{item.aviso}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section aria-label="Limitações do diagnóstico" className="rounded-xl border border-dashed p-4">
+        <h4 className="text-sm font-medium">Sobre este diagnóstico</h4>
+        <ul className="mt-2 grid gap-2 text-xs text-muted-foreground">
+          {data.observacoes.map(note => <li key={note}>{note}</li>)}
+        </ul>
+      </section>
+    </section>
+  );
+}
+
 /** Renders a finished tool result as cards. Returns null for results that have no card layout. */
 export function ToolResultCards({ name, output }: { name: string; output: unknown }) {
   const unavailable = unavailableOutputSchema.safeParse(output);
@@ -125,6 +189,10 @@ export function ToolResultCards({ name, output }: { name: string; output: unknow
         </ul>
       </section>
     );
+  }
+  if (name === "diagnostico_financeiro") {
+    const parsed = diagnosisOutputSchema.safeParse(output);
+    return parsed.success ? <DiagnosisCards data={parsed.data} /> : null;
   }
   if (name === "consultar_saldos" || name === "movimentacoes_por_categoria") {
     const parsed = balancesOutputSchema.safeParse(output);

@@ -1,6 +1,6 @@
 import { GatewayError, streamResponse, type ResponsesInputItem } from "@lovable.dev/ai-gateway";
 
-import type { ChatRequest, ChatStreamEvent } from "@/lib/lumi/chat-protocol";
+import { diagnosisRequested, type ChatRequest, type ChatStreamEvent } from "@/lib/lumi/chat-protocol";
 import { createSupabaseSource } from "@/lib/lumi/supabase-source.server";
 import { LUMI_TOOLS, findTool } from "@/lib/lumi/tools";
 import type { FinanceSource } from "@/lib/lumi/types";
@@ -29,6 +29,7 @@ function instructions(today: string, source: FinanceSource): string {
     "Trate sempre em separado: dinheiro disponível (contas corrente e poupança), dívidas (cartões de crédito) e crédito (crédito disponível e limite). Dívida não é saldo, e crédito disponível não é dinheiro do usuário. Não calcule patrimônio líquido nem abata dívidas do saldo.",
     "Formato: comece com a resposta em uma frase. Use tabela Markdown para comparar contas ou listar transações e categorias. Feche com um resumo curto (uma ou duas frases). A interface já mostra cartões com os dados de listar_contas e consultar_saldos logo acima do seu texto, então não repita tudo: destaque o que responde à pergunta.",
     "Não use títulos grandes. Seja breve. Não dê recomendação de investimento ou de crédito; ofereça apenas orientações gerais de organização financeira, sem números que não vieram das ferramentas.",
+    "Gere diagnóstico financeiro somente quando solicitado na mensagem atual, usando diagnostico_financeiro, com o mês pedido ou null para o atual. Não execute nem refaça diagnósticos em perguntas comuns ou por causa do histórico da conversa. Explique apenas evidências retornadas: nunca invente recorrências, tendências, anomalias, gastos excessivos ou economias garantidas. O histórico financeiro vem da ferramenta, não das mensagens anteriores. Seções vazias não permitem conclusões. A interface mostra os cartões: acrescente uma análise textual curta com fatos e limitações, sem repetir todos os dados.",
     "Se a pergunta não for sobre finanças pessoais, diga gentilmente que você ajuda com contas, saldos, transações e movimentações por categoria.",
   ].join("\n");
 }
@@ -65,13 +66,15 @@ export async function* runLumi(
 
   try {
     const source = await resolveFinanceSource(httpRequest);
+    const allowDiagnosis = diagnosisRequested(request.messages);
+    const requestTools = tools.filter(tool => allowDiagnosis || tool.name !== "diagnostico_financeiro");
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       const stream = await streamResponse(
         {
           model: "openai/gpt-6-astra",
           instructions: instructions(today, source),
           input,
-          tools,
+          tools: requestTools,
           reasoning: { effort: "low" },
         },
         { signal },
@@ -102,6 +105,7 @@ export async function* runLumi(
           const tool = findTool(call.name);
           try {
             if (!tool) throw new Error(`Ferramenta desconhecida: ${call.name}`);
+            if (call.name === "diagnostico_financeiro" && !allowDiagnosis) throw new Error("Diagnóstico não solicitado.");
             output = await tool.run(source, args, { today });
           } catch (error) {
             console.error("Lumi tool failed", call.name, error);

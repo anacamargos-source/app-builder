@@ -100,4 +100,16 @@ describe("fonte de lançamentos reais", () => {
     vi.mocked(authenticateRequest).mockResolvedValueOnce({ userId: "owner", claims: {}, accessToken: "" });
     await expect(createSupabaseSource(new Request("http://localhost/api/chat"))).rejects.toThrow("Unauthorized");
   });
+  it("uses authenticated full-period totals for the diagnosis without consulting a paged list", async () => {
+    const { source, client, q } = fixture();
+    const output = await findTool("diagnostico_financeiro")?.run(source, { mes: "2026-12" }, { today: "2026-12-16" });
+    expect(output).toMatchObject({ moeda: "BRL", tem_lancamentos: true, visao_geral: [
+      { valor: "R$ 3.000,00" }, { valor: "R$ 1.250,50" }, { valor: "R$ 1.749,50" }, { valor: "41,68%" },
+    ] });
+    expect(client.rpc.mock.calls).toEqual([
+      ["transaction_totals", { from_date: "2026-12-01", to_date: "2027-01-01" }],
+      ["transaction_totals", { from_date: "2026-11-01", to_date: "2026-12-01" }],
+    ]);
+    expect(q.select).not.toHaveBeenCalled();
+  });
 });

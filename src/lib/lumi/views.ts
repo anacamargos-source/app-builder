@@ -41,6 +41,21 @@ export const monthlyComparisonOutputSchema = z.object({
   observacoes: z.array(z.string()),
 });
 
+const diagnosisFindingSchema = z.object({ titulo: z.string(), evidencia: z.string(), orientacao: z.string() });
+
+export const diagnosisOutputSchema = z.object({
+  disponivel: z.literal(true), mes: z.string(), mes_anterior: z.string(), moeda: z.literal("BRL"),
+  periodo: z.object({ from: z.string(), to: z.string() }),
+  tem_lancamentos: z.boolean(), historico: z.enum(["disponivel", "insuficiente", "falha"]),
+  visao_geral: z.array(z.object({ rotulo: z.string(), valor: z.string() })),
+  pontos_positivos: z.array(diagnosisFindingSchema), pontos_atencao: z.array(diagnosisFindingSchema),
+  oportunidades: z.array(diagnosisFindingSchema),
+  categorias: z.array(comparisonValuesSchema.extend({ categoria: z.string() })),
+  observacoes: z.array(z.string()),
+});
+
+export type DiagnosisOutput = z.infer<typeof diagnosisOutputSchema>;
+
 export type AmountView = z.infer<typeof amountSchema>;
 export type AccountView = z.infer<typeof accountViewSchema>;
 export type AccountsOutput = z.infer<typeof accountsOutputSchema>;

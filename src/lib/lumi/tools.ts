@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { compareMonthlyAmount, compareMonthlyTotals, expensePercentages, formatMoney, isValidMonth, monthLabel, monthRange, shiftMonth, type Currency } from "@/lib/finance";
+import { compareMonthlyAmount, compareMonthlyTotals, expensePercentages, financialDiagnosis, formatMoney, isValidMonth, monthLabel, monthRange, shiftMonth, type Currency } from "@/lib/finance";
 import type { Account, FinanceSource, LumiTransaction } from "@/lib/lumi/types";
 import {
   NOT_REPORTED,
@@ -9,7 +9,9 @@ import {
   type AmountView,
   type BalancesOutput,
   type UnavailableOutput,
+  type DiagnosisOutput,
 } from "@/lib/lumi/views";
+import type { CategoryTotal } from "@/lib/transactions";
 
 /**
  * Lumi's tools, described the way MCP describes tools (name, description, JSON Schema input).
@@ -198,6 +200,81 @@ function comparisonView(value: ReturnType<typeof compareMonthlyAmount>) {
 }
 
 export const LUMI_TOOLS: readonly LumiTool[] = [
+  {
+    name: "diagnostico_financeiro",
+    label: "Preparando diagnóstico financeiro",
+    description: "Gera SOMENTE quando o usuário pedir um diagnóstico ou análise financeira. Recebe mês AAAA-MM ou null para o atual. Usa exclusivamente totais reais em BRL para visão geral, percentual comprometido, pontos positivos, atenção e oportunidades com evidências. Histórico limitado ao mês anterior; não detecta recorrências, tendências ou anomalias, nem classifica despesas como excessivas. Não execute automaticamente em perguntas comuns.",
+    inputSchema: schema({ mes: { type: ["string", "null"], description: "Mês solicitado AAAA-MM; null para o mês atual." } }),
+    run: async (source, raw, ctx): Promise<DiagnosisOutput | UnavailableOutput> => {
+      const input = z.object({ mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullish() }).strict().parse(raw);
+      if (source.kind !== "supabase" || !source.hasTransactions || !source.categoryTotals) {
+        return { disponivel: false, aviso: "O diagnóstico exige os totais completos dos lançamentos reais em BRL. Dados demonstrativos não são utilizados." };
+      }
+      const month = input.mes ?? ctx.today.slice(0, 7);
+      const previousMonth = shiftMonth(month, -1);
+      const current = await source.categoryTotals(monthRange(month));
+      let previous: CategoryTotal[] = [];
+      let historyFailed = false;
+      if (current.length > 0) {
+        try { previous = await source.categoryTotals(monthRange(previousMonth)); }
+        catch { historyFailed = true; }
+      }
+      const facts = financialDiagnosis(current, previous);
+      const percent = (value: number) => `${new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}%`;
+      const brl = (value: number) => formatMoney(value, "BRL");
+      const period = monthLabel(month);
+      const priorPeriod = monthLabel(previousMonth);
+      const positives: DiagnosisOutput["pontos_positivos"] = [];
+      const attention: DiagnosisOutput["pontos_atencao"] = [];
+      const opportunities: DiagnosisOutput["oportunidades"] = [];
+      const notes = [
+        "Resultado líquido é receitas menos despesas dos lançamentos; não é saldo bancário nem comprovação de dinheiro disponível.",
+        "Os registros podem estar incompletos. Sem lançamentos é ausência de dados, não comprovação de valores zero.",
+        "Esta versão não detecta recorrências, tendências ou anomalias. Dois meses permitem comparar valores, não concluir um comportamento sustentado.",
+      ];
+      if (month === ctx.today.slice(0, 7)) notes.push("O mês atual está em andamento; os valores e comparações são provisórios, considerando os lançamentos registrados.");
+      if (month > ctx.today.slice(0, 7)) notes.push("O período é futuro; lançamentos eventualmente registrados não comprovam receitas ou despesas já realizadas.");
+      if (!facts.summary) {
+        notes.push(`Sem lançamentos em ${period}. Não há dados para identificar pontos positivos, atenção ou oportunidades de economia.`);
+      } else {
+        const { income, expense, balance } = facts.summary;
+        if (balance > 0) positives.push({ titulo: "Receitas superiores às despesas", evidencia: `${period}: receitas de ${brl(income)} e despesas de ${brl(expense)}, com resultado líquido de ${brl(balance)}.`, orientacao: "É um resultado positivo dos registros deste período, não prova de hábito de poupar." });
+        if (balance < 0) attention.push({ titulo: "Resultado líquido negativo", evidencia: `${period}: receitas de ${brl(income)} e despesas de ${brl(expense)}, com resultado líquido de ${brl(balance)}.`, orientacao: "Revise os lançamentos e as prioridades do período; isso não indica o saldo da sua conta bancária." });
+        if (facts.expenseChange?.difference && facts.expenseChange.previous !== null) {
+          const change = facts.expenseChange;
+          const view = comparisonView(change);
+          const item = { titulo: change.difference! > 0 ? "Aumento das despesas registradas" : "Redução das despesas registradas", evidencia: `${priorPeriod}: ${view.valor_anterior}; ${period}: ${view.valor_mes}; diferença: ${view.diferenca}; variação: ${view.variacao_percentual}.${view.aviso ? ` ${view.aviso}` : ""}`, orientacao: "Esta é apenas uma comparação entre dois meses, não uma tendência. Redução registrada não comprova melhoria de hábitos." };
+          (change.difference! > 0 ? attention : positives).push(item);
+        }
+        const largest = facts.categories[0];
+        if (largest && largest.share !== null && largest.amount_cents > 0) {
+          attention.push({ titulo: "Maior participação nas despesas", evidencia: `${largest.category}: ${brl(largest.amount_cents)}, equivalente a ${percent(largest.share)} das despesas de ${brl(expense)} em ${period}.`, orientacao: "Participação não significa gasto excessivo: não há orçamento ou outra referência que justifique essa classificação." });
+        }
+        for (const category of facts.categories.filter(row => row.amount_cents > 0).slice(0, 3)) {
+          opportunities.push({ titulo: `Revisar ${category.category}`, evidencia: `${period}: ${category.category} reúne ${brl(category.amount_cents)}${category.share === null ? "" : ` (${percent(category.share)} das despesas)`}.`, orientacao: "Confira os lançamentos desta categoria e avalie se há itens ajustáveis às suas prioridades. A categoria pode incluir despesas essenciais; não há economia garantida nem valor de corte recomendado." });
+        }
+      }
+      const historyAvailable = facts.comparison.previousHasData;
+      if (!historyAvailable) notes.push(historyFailed
+        ? "A consulta do mês anterior falhou. A visão geral permanece disponível, mas a comparação está indisponível; isso não significa ausência de lançamentos."
+        : `Histórico insuficiente para comparação: ${facts.summary ? `sem lançamentos em ${priorPeriod}` : "não há dados no mês selecionado"}.`);
+      const shares = facts.summary ? expensePercentages(facts.summary.income, facts.summary.expense) : null;
+      return {
+        disponivel: true, mes: period, mes_anterior: priorPeriod, moeda: "BRL", periodo: monthRange(month),
+        tem_lancamentos: facts.summary !== null,
+        historico: historyAvailable ? "disponivel" : historyFailed ? "falha" : "insuficiente",
+        visao_geral: [
+          { rotulo: "Receitas", valor: facts.summary ? brl(facts.summary.income) : "Sem lançamentos" },
+          { rotulo: "Despesas", valor: facts.summary ? brl(facts.summary.expense) : "Sem lançamentos" },
+          { rotulo: "Resultado líquido", valor: facts.summary ? brl(facts.summary.balance) : "Sem lançamentos" },
+          { rotulo: "Percentual comprometido", valor: shares?.disponivel ? shares.despesas_sobre_receitas : "Não calculável" },
+        ],
+        pontos_positivos: positives, pontos_atencao: attention, oportunidades: opportunities,
+        categorias: historyFailed ? [] : facts.comparison.categories.map(row => ({ categoria: row.category, ...comparisonView(row) })),
+        observacoes: [...notes, ...(shares && !shares.disponivel ? [shares.aviso] : [])],
+      };
+    },
+  },
   {
     name: "comparacao_mensal",
     label: "Comparando receitas e despesas mensais",

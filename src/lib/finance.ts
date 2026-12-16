@@ -138,6 +138,22 @@ export function compareMonthlyTotals(
   return { currentHasData: current.length > 0, previousHasData: previous.length > 0, indicators, categories };
 }
 
+/** Diagnosis facts are deterministic; a comparison is not a recurring behaviour or a trend. */
+export function financialDiagnosis(
+  current: ReadonlyArray<{ kind: string; category: string; total_cents: number }>,
+  previous: ReadonlyArray<{ kind: string; category: string; total_cents: number }>,
+) {
+  const comparison = compareMonthlyTotals(current, previous);
+  const summary = comparison.currentHasData ? summarize(current) : null;
+  const categories = comparison.categories.filter(row => row.currentHasExpenses).map(row => ({
+    category: row.category,
+    amount_cents: row.current ?? 0,
+    share: summary && summary.expense > 0 ? ((row.current ?? 0) / summary.expense) * 100 : null,
+  })).sort((a, b) => b.amount_cents - a.amount_cents || a.category.localeCompare(b.category));
+  const expenseChange = comparison.indicators.find(row => row.key === "expense");
+  return { summary, comparison, categories, expenseChange };
+}
+
 export function isValidMonth(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }
