@@ -5,6 +5,7 @@ import {
   NOT_REPORTED,
   accountsOutputSchema,
   balancesOutputSchema,
+  monthlyComparisonOutputSchema,
   unavailableOutputSchema,
   type AccountView,
   type AmountView,
@@ -87,6 +88,42 @@ export function ToolResultCards({ name, output }: { name: string; output: unknow
           <p className="mt-1 text-muted-foreground">{unavailable.data.aviso}</p>
         </div>
       </div>
+    );
+  }
+  if (name === "comparacao_mensal") {
+    const parsed = monthlyComparisonOutputSchema.safeParse(output);
+    if (!parsed.success) return null;
+    const data = parsed.data;
+    const cards = [
+      ...data.indicadores.map(item => ({ ...item, title: item.indicador })),
+      ...data.categorias.map(item => ({ ...item, title: `Despesas · ${item.categoria}` })),
+    ];
+    return (
+      <section aria-label="Comparação mensal" className="grid min-w-0 gap-3">
+        <p className="text-sm font-medium">{data.mes} em comparação com {data.mes_anterior}</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {cards.map(item => (
+            <div key={item.title} className="min-w-0 rounded-xl border bg-card p-4 shadow-ledger">
+              <p className="font-medium">{item.title}</p>
+              <dl className="mt-2 grid gap-2 text-sm">
+                {[
+                  [data.mes, item.valor_mes], [data.mes_anterior, item.valor_anterior],
+                  ["Diferença", item.diferenca], ["Variação", item.variacao_percentual], ["Comparação", item.direcao],
+                ].map(([label, value]) => (
+                  <div key={label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="text-right tabular-nums break-words">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {item.aviso && <p className="mt-2 text-xs text-muted-foreground">{item.aviso}</p>}
+            </div>
+          ))}
+        </div>
+        <ul className="grid gap-1 text-xs text-muted-foreground">
+          {data.observacoes.map(note => <li key={note}>{note}</li>)}
+        </ul>
+      </section>
     );
   }
   if (name === "consultar_saldos" || name === "movimentacoes_por_categoria") {

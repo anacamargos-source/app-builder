@@ -61,6 +61,27 @@ describe("fonte de lançamentos reais", () => {
     await expect(source.listTransactions({ from: "2026-12-01", to: "2027-01-01" })).rejects.toThrow();
     await expect(source.categoryTotals?.({ from: "2026-12-01", to: "2027-01-01" })).rejects.toThrow();
   });
+  it("compares two complete months through the existing authenticated RPC", async () => {
+    const { source, client, q } = fixture();
+    client.rpc.mockResolvedValueOnce({ data: [
+      { kind: "income", category: "Salário", total_cents: 300000 },
+      { kind: "expense", category: "Moradia", total_cents: 125050 },
+    ], error: null }).mockResolvedValueOnce({ data: [
+      { kind: "income", category: "Salário", total_cents: 200000 },
+      { kind: "expense", category: "Moradia", total_cents: 100000 },
+    ], error: null });
+    const output = await findTool("comparacao_mensal")?.run(source, { mes: "2026-12" }, { today: "2026-12-16" });
+    expect(client.rpc.mock.calls).toEqual([
+      ["transaction_totals", { from_date: "2026-12-01", to_date: "2027-01-01" }],
+      ["transaction_totals", { from_date: "2026-11-01", to_date: "2026-12-01" }],
+    ]);
+    expect(output).toMatchObject({ indicadores: [
+      { indicador: "Receitas", diferenca: "R$ 1.000,00", variacao_percentual: "50,00%" },
+      { indicador: "Despesas", diferenca: "R$ 250,50", variacao_percentual: "25,05%" },
+      { indicador: "Resultado líquido", diferenca: "R$ 749,50", variacao_percentual: "74,95%" },
+    ] });
+    expect(q.select).not.toHaveBeenCalled();
+  });
   it("reports no income without losing the real expense totals", async () => {
     const { source, client } = fixture();
     client.rpc.mockResolvedValueOnce({ data: [{ kind: "expense", category: "Moradia", total_cents: 125050 }], error: null });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { expensePercentages, formatMoney, isValidMonth, monthLabel, monthRange, shiftMonth, type Currency } from "@/lib/finance";
+import { compareMonthlyAmount, compareMonthlyTotals, expensePercentages, formatMoney, isValidMonth, monthLabel, monthRange, shiftMonth, type Currency } from "@/lib/finance";
 import type { Account, FinanceSource, LumiTransaction } from "@/lib/lumi/types";
 import {
   NOT_REPORTED,
@@ -185,7 +185,52 @@ function transactionView(row: LumiTransaction, accounts: readonly Account[]) {
 
 const RECENT_MONTHS = 3;
 
+function comparisonView(value: ReturnType<typeof compareMonthlyAmount>) {
+  const amount = (cents: number | null) => cents === null ? "Sem lançamentos" : formatMoney(cents, "BRL");
+  return {
+    valor_mes: amount(value.current),
+    valor_anterior: amount(value.previous),
+    diferenca: value.difference === null ? "Não calculável" : formatMoney(value.difference, "BRL"),
+    variacao_percentual: value.percentage === null ? "Não calculável" : `${new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value.percentage)}%`,
+    direcao: { aumento: "Aumento", reducao: "Redução", igual: "Sem alteração", indisponivel: "Indisponível" }[value.direction],
+    aviso: value.reason,
+  };
+}
+
 export const LUMI_TOOLS: readonly LumiTool[] = [
+  {
+    name: "comparacao_mensal",
+    label: "Comparando receitas e despesas mensais",
+    description: "Compara receitas, despesas, resultado líquido e categorias de despesas de um mês completo com o imediatamente anterior, exclusivamente nos lançamentos reais em BRL. Retorna valores, diferença, variação percentual e aumento/redução já calculados. Distingue meses sem registros de zero; não permite afirmar tendências com apenas dois meses. Para resultado negativo, o percentual usa o valor absoluto da base anterior.",
+    inputSchema: schema({ mes: { type: ["string", "null"], description: "Mês analisado AAAA-MM, ou null para o mês atual; compara sempre períodos mensais completos." } }),
+    run: async (source, raw, ctx) => {
+      const input = z.object({ mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullish() }).strict().parse(raw);
+      if (source.kind !== "supabase" || !source.hasTransactions || !source.categoryTotals) {
+        return { disponivel: false, aviso: "A comparação mensal exige totais completos dos lançamentos reais em BRL; não utiliza a demonstração em USD." };
+      }
+      const month = input.mes ?? ctx.today.slice(0, 7);
+      const previousMonth = shiftMonth(month, -1);
+      const currentRange = monthRange(month);
+      const previousRange = monthRange(previousMonth);
+      const [current, previous] = await Promise.all([source.categoryTotals(currentRange), source.categoryTotals(previousRange)]);
+      const comparison = compareMonthlyTotals(current, previous);
+      const labels = { income: "Receitas", expense: "Despesas", balance: "Resultado líquido" };
+      return {
+        disponivel: true,
+        mes: monthLabel(month), mes_anterior: monthLabel(previousMonth), moeda: "BRL",
+        periodo: currentRange, periodo_anterior: previousRange,
+        mes_tem_lancamentos: comparison.currentHasData, anterior_tem_lancamentos: comparison.previousHasData,
+        indicadores: comparison.indicators.map(value => ({ indicador: labels[value.key], ...comparisonView(value) })),
+        categorias: comparison.categories.map(value => ({ categoria: value.category, mes_tem_despesas: value.currentHasExpenses, anterior_tem_despesas: value.previousHasExpenses, ...comparisonView(value) })),
+        observacoes: [
+          "Períodos mensais completos: do primeiro dia (inclusive) ao primeiro dia do mês seguinte (exclusive). Só são considerados lançamentos registrados; o mês atual ainda pode receber novos lançamentos.",
+          "Sem lançamentos significa ausência de registros, não comprovação de valor zero. Em meses com registros, uma categoria sem despesas tem total zero.",
+          "Variação = diferença / valor absoluto do mês anterior × 100; base zero não permite percentual.",
+          "Resultado líquido é receitas menos despesas dos lançamentos, não saldo bancário. Aumento ou redução descreve apenas estes dois meses, não uma tendência.",
+        ],
+      };
+    },
+  },
   {
     name: "listar_contas",
     label: "Consultando contas",

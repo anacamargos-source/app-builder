@@ -35,6 +35,7 @@ use the editor.
 - Money is stored and computed as integer cents; format only at display. Why: avoids floating-point drift.
 - Data access goes through `src/lib/transactions.ts` using the browser Cloud client, relying on RLS keyed by the Lovable Auth user id; components never query tables directly. Why: one place for queries and ownership.
 - Period totals are summed in the database (`transaction_totals`), never from the paged list. Why: the list is paged and would undercount.
+- Monthly comparisons reuse the authenticated aggregate for full adjacent calendar months; pure helpers in `finance.ts` distinguish missing records from zero and divide changes by the absolute previous value (unless zero). Why: avoid partial totals, invalid division and misleading negative-net comparisons.
 - `/` shows the landing page when signed out and the Lumi chat when signed in; the manual ledger lives at `/lancamentos` (guarded by the root session). Both signed-in screens render client-only. Why: private data, localStorage and local dates must not be server-rendered.
 - UI copy is Brazilian Portuguese; pass `AUTH_LOCALE` to every Lovable Auth call. Why: hosted pages must match the app language.
 - Lumi reads financial data only through the `FinanceSource` interface (`src/lib/lumi/types.ts`); `resolveFinanceSource` in `agent.server.ts` is the single place that picks the source. Why: a future MCP-backed source must drop in without touching tools or UI.

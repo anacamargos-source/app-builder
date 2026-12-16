@@ -85,6 +85,59 @@ export function summarize(rows: ReadonlyArray<{ kind: string; total_cents: numbe
   return { income, expense, balance: income - expense };
 }
 
+/** Null means no records, not a recorded zero. Absolute baseline keeps negative net results meaningful. */
+export function compareMonthlyAmount(current: number | null, previous: number | null) {
+  if ([current, previous].some(value => value !== null && !Number.isSafeInteger(value))) {
+    throw new Error("Valores inválidos na comparação mensal.");
+  }
+  if (current === null || previous === null) {
+    return { current, previous, difference: null, percentage: null, direction: "indisponivel" as const,
+      reason: "Sem lançamentos em um dos meses; comparação indisponível." };
+  }
+  if (![current, previous, current - previous].every(Number.isSafeInteger)) {
+    throw new Error("Valores inválidos na comparação mensal.");
+  }
+  const difference = current - previous;
+  return {
+    current, previous, difference,
+    percentage: previous === 0 ? null : (difference / Math.abs(previous)) * 100,
+    direction: difference > 0 ? "aumento" as const : difference < 0 ? "reducao" as const : "igual" as const,
+    reason: previous === 0 ? "O valor do mês anterior é zero; variação percentual indefinida." : null,
+  };
+}
+
+/** Only actual categories are compared; a known month without that category has zero expenses. */
+export function compareMonthlyTotals(
+  current: ReadonlyArray<{ kind: string; category: string; total_cents: number }>,
+  previous: ReadonlyArray<{ kind: string; category: string; total_cents: number }>,
+) {
+  for (const row of [...current, ...previous]) {
+    if (!Number.isSafeInteger(row.total_cents) || row.total_cents < 0 || !["income", "expense"].includes(row.kind)) {
+      throw new Error("Totais inválidos na comparação mensal.");
+    }
+  }
+  const currentSummary = summarize(current);
+  const previousSummary = summarize(previous);
+  const indicators = (["income", "expense", "balance"] as const).map((key) => ({
+    key,
+    ...compareMonthlyAmount(current.length ? currentSummary[key] : null, previous.length ? previousSummary[key] : null),
+  }));
+  const expenses = (rows: typeof current) => {
+    const totals = new Map<string, number>();
+    for (const row of rows) if (row.kind === "expense") totals.set(row.category, (totals.get(row.category) ?? 0) + row.total_cents);
+    return totals;
+  };
+  const currentExpenses = expenses(current);
+  const previousExpenses = expenses(previous);
+  const categories = [...new Set([...currentExpenses.keys(), ...previousExpenses.keys()])].sort().map((category) => ({
+    category,
+    currentHasExpenses: currentExpenses.has(category),
+    previousHasExpenses: previousExpenses.has(category),
+    ...compareMonthlyAmount(current.length ? currentExpenses.get(category) ?? 0 : null, previous.length ? previousExpenses.get(category) ?? 0 : null),
+  }));
+  return { currentHasData: current.length > 0, previousHasData: previous.length > 0, indicators, categories };
+}
+
 export function isValidMonth(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }

@@ -28,6 +28,19 @@ export const balancesOutputSchema = z.object({
 
 export const unavailableOutputSchema = z.object({ disponivel: z.literal(false), aviso: z.string() });
 
+const comparisonValuesSchema = z.object({
+  valor_mes: z.string(), valor_anterior: z.string(), diferenca: z.string(),
+  variacao_percentual: z.string(), direcao: z.string(), aviso: z.string().nullable(),
+});
+
+export const monthlyComparisonOutputSchema = z.object({
+  disponivel: z.literal(true), mes: z.string(), mes_anterior: z.string(),
+  mes_tem_lancamentos: z.boolean(), anterior_tem_lancamentos: z.boolean(),
+  indicadores: z.array(comparisonValuesSchema.extend({ indicador: z.string() })),
+  categorias: z.array(comparisonValuesSchema.extend({ categoria: z.string() })),
+  observacoes: z.array(z.string()),
+});
+
 export type AmountView = z.infer<typeof amountSchema>;
 export type AccountView = z.infer<typeof accountViewSchema>;
 export type AccountsOutput = z.infer<typeof accountsOutputSchema>;

@@ -1,3 +1,4 @@
 # Trabalho atual
-- [x] Calcular percentual de despesas e receita restante usando os totais reais do período.
-- [x] Testar receita zero, dados inválidos e preservação das consultas existentes, sem publicar.
+- [x] Comparar meses completos e categorias pelos totais reais em BRL, distinguindo ausência de registros de zero.
+- [x] Apresentar os indicadores no chat sem alterar autenticação ou lançamentos.
+- [x] Executar os testes e verificar a compilação, sem publicar (47 testes passaram; build OK).
