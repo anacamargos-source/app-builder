@@ -28,3 +28,12 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Finance rules (amount parsing, month ranges, balance) live as pure functions in `src/lib/finance.ts`, tested in `src/test/finance.test.ts`. Why: money logic must be testable without the UI.
+- Money is stored and computed as integer cents; format only at display. Why: avoids floating-point drift.
+- Data access goes through `src/lib/transactions.ts` using the browser Cloud client, relying on RLS keyed by the Lovable Auth user id; components never query tables directly. Why: one place for queries and ownership.
+- Period totals are summed in the database (`transaction_totals`), never from the paged list. Why: the list is paged and would undercount.
+- `/` shows the landing page when signed out and the dashboard when signed in; the dashboard renders client-only. Why: private data and local dates must not be server-rendered.
+- UI copy is Brazilian Portuguese; pass `AUTH_LOCALE` to every Lovable Auth call. Why: hosted pages must match the app language.
