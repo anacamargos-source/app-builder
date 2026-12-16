@@ -1,28 +1,30 @@
 import { AuthButtons } from "@/components/finance/AuthButtons";
-import { formatBRL } from "@/lib/finance";
+import { LumiMark } from "@/components/lumi/LumiMark";
+import { LUMI_GREETING } from "@/lib/lumi/chat-protocol";
 
-const sample = [
-  { label: "Salário", category: "Ganho", cents: 420000, income: true },
-  { label: "Aluguel", category: "Moradia", cents: 145000, income: false },
-  { label: "Feira da semana", category: "Mercado", cents: 23890, income: false },
-  { label: "Passagens", category: "Transporte", cents: 8800, income: false },
+const sampleRows = [
+  ["Moradia", "R$ 2.220,00"],
+  ["Mercado", "R$ 1.133,10"],
+  ["Transporte", "R$ 472,10"],
 ];
 
 export function Landing({ errorDescription, hasError }: { hasError: boolean; errorDescription?: string }) {
   return (
     <div className="min-h-screen">
-      <header className="mx-auto flex max-w-5xl items-center justify-between px-5 py-6">
-        <span className="font-display text-2xl font-semibold tracking-tight">Caderneta</span>
+      <header className="mx-auto flex max-w-5xl items-center gap-2 px-5 py-6">
+        <LumiMark />
+        <span className="font-display text-2xl font-semibold tracking-tight">Lumi</span>
       </header>
 
       <main className="mx-auto grid max-w-5xl gap-12 px-5 pt-8 pb-20 md:grid-cols-[1.1fr_1fr] md:items-center md:pt-16">
         <div>
-          <p className="text-sm font-medium tracking-[0.18em] text-primary uppercase">Finanças pessoais</p>
+          <p className="text-sm font-medium tracking-[0.18em] text-primary uppercase">Assistente financeira</p>
           <h1 className="mt-4 font-display text-5xl leading-[1.05] font-medium tracking-tight text-balance sm:text-6xl">
-            Saiba para onde vai o seu dinheiro.
+            Converse com o seu dinheiro.
           </h1>
           <p className="mt-6 max-w-md text-lg text-muted-foreground">
-            Anote cada gasto e cada ganho em segundos e veja, sem planilha, quanto sobra no fim do mês.
+            Pergunte à Lumi sobre suas contas, saldos e gastos e receba respostas claras, em português, com
+            tabelas e resumos.
           </p>
 
           {hasError && (
@@ -36,29 +38,33 @@ export function Landing({ errorDescription, hasError }: { hasError: boolean; err
           <div className="mt-8">
             <AuthButtons />
           </div>
+          <p className="mt-4 max-w-md text-sm text-muted-foreground">
+            Versão de demonstração: a Lumi responde com dados fictícios e não se conecta a bancos.
+          </p>
         </div>
 
         <div aria-hidden className="rotate-1 rounded-2xl border bg-card p-6 shadow-ledger sm:p-8">
-          <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">Exemplo · saldo do mês</p>
-          <p className="mt-2 font-display text-5xl font-medium text-income tabular-nums">
-            {formatBRL(242310)}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+            <LumiMark className="size-7" />
+            <p className="font-display text-lg leading-snug">{LUMI_GREETING}</p>
+          </div>
+          <p className="mt-5 ml-auto w-fit rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground">
+            Quais categorias concentram meus gastos?
           </p>
-          <ul className="mt-6">
-            {sample.map((row) => (
-              <li
-                key={row.label}
-                className="flex items-baseline justify-between gap-4 border-t border-dashed py-3"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{row.label}</span>
-                  <span className="text-xs text-muted-foreground">{row.category}</span>
-                </span>
-                <span className={`shrink-0 tabular-nums ${row.income ? "text-income" : "text-expense"}`}>
-                  {row.income ? "+" : "−"} {formatBRL(row.cents)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+            <LumiMark className="size-7" />
+            <div>
+              <p>Neste mês, moradia lidera os seus gastos.</p>
+              <ul className="mt-3">
+                {sampleRows.map(([category, total]) => (
+                  <li key={category} className="flex justify-between gap-4 border-t border-dashed py-2 text-sm">
+                    <span>{category}</span>
+                    <span className="tabular-nums">{total}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </div>
       </main>
     </div>

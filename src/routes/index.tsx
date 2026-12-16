@@ -1,35 +1,32 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 
-import { Dashboard } from "@/components/finance/Dashboard";
 import { Landing } from "@/components/finance/Landing";
+import { LumiChat } from "@/components/lumi/LumiChat";
 import { lovable } from "@/integrations/lovable-client";
-import { isValidMonth, monthOf } from "@/lib/finance";
 
-type HomeSearch = { mes?: string; error?: string; error_description?: string };
+type HomeSearch = { error?: string; error_description?: string };
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): HomeSearch => {
-    const mes = search["mes"];
     const error = search["error"];
     const description = search["error_description"];
     return {
-      ...(isValidMonth(mes) ? { mes } : {}),
       ...(typeof error === "string" && error ? { error } : {}),
       ...(typeof description === "string" && description ? { error_description: description } : {}),
     };
   },
   head: () => ({
     meta: [
-      { title: "Caderneta — suas finanças pessoais em dia" },
+      { title: "Lumi — sua assistente financeira" },
       {
         name: "description",
         content:
-          "Anote gastos e ganhos em segundos e acompanhe o saldo do mês. Um caderno de finanças simples, só seu.",
+          "Converse com a Lumi sobre contas, saldos e gastos e receba respostas claras em português, com tabelas e resumos.",
       },
-      { property: "og:title", content: "Caderneta — suas finanças pessoais em dia" },
+      { property: "og:title", content: "Lumi — sua assistente financeira" },
       {
         property: "og:description",
-        content: "Anote gastos e ganhos em segundos e acompanhe o saldo do mês.",
+        content: "Converse com a Lumi sobre contas, saldos e gastos e receba respostas claras em português.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -61,7 +58,7 @@ function Index() {
 
   return (
     <ClientOnly fallback={<div className="min-h-screen" />}>
-      <Dashboard user={user} month={search.mes ?? monthOf(new Date())} />
+      <LumiChat key={id} user={user} />
     </ClientOnly>
   );
 }

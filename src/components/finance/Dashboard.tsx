@@ -1,15 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, LogOut, Trash2, UserRound } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { TransactionForm } from "@/components/finance/TransactionForm";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AppHeader, type AppUser } from "@/components/lumi/AppHeader";
 import { Button } from "@/components/ui/button";
-import { lovable } from "@/integrations/lovable-client";
 import {
-  AUTH_LOCALE,
   dayLabel,
   formatBRL,
   monthLabel,
@@ -25,53 +23,6 @@ import {
 } from "@/lib/transactions";
 import { cn } from "@/lib/utils";
 
-type User = { id: string; name?: string; email?: string; image?: string | null };
-
-function UserBar({ user }: { user: User }) {
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const label = user.name ?? user.email ?? "Minha conta";
-
-  return (
-    <div className="flex items-center gap-1 sm:gap-2">
-      <Avatar className="size-8">
-        {user.image && <AvatarImage src={user.image} alt="" />}
-        <AvatarFallback>{label.slice(0, 1).toUpperCase()}</AvatarFallback>
-      </Avatar>
-      <span className="hidden max-w-40 truncate text-sm sm:inline">{label}</span>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() => {
-          const { error } = lovable.auth.openAccount({ locale: AUTH_LOCALE });
-          if (error) toast.error("Não foi possível abrir a página da conta.");
-        }}
-      >
-        <UserRound />
-        <span className="hidden sm:inline">Gerenciar conta</span>
-        <span className="sr-only sm:hidden">Gerenciar conta</span>
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() =>
-          void lovable.auth.signOut({ callbackURL: "/" }).then(({ error }) => {
-            if (error) {
-              toast.error("Não foi possível sair. Tente de novo.");
-              return;
-            }
-            queryClient.clear();
-            void router.invalidate();
-          })
-        }
-      >
-        <LogOut />
-        Sair
-      </Button>
-    </div>
-  );
-}
-
 function groupByDay(rows: Transaction[]): Array<[string, Transaction[]]> {
   const groups = new Map<string, Transaction[]>();
   for (const row of rows) {
@@ -82,7 +33,7 @@ function groupByDay(rows: Transaction[]): Array<[string, Transaction[]]> {
   return [...groups.entries()];
 }
 
-export function Dashboard({ user, month }: { user: User; month: string }) {
+export function Dashboard({ user, month }: { user: AppUser; month: string }) {
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState(PAGE_SIZE);
 
@@ -113,21 +64,18 @@ export function Dashboard({ user, month }: { user: User; month: string }) {
 
   return (
     <div className="min-h-screen pb-16">
-      <header className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-5 sm:px-5">
-        <span className="font-display text-2xl font-semibold tracking-tight">Caderneta</span>
-        <UserBar user={user} />
-      </header>
+      <AppHeader user={user} />
 
       <main className="mx-auto max-w-5xl px-4 sm:px-5">
-        <nav aria-label="Mês" className="flex items-center justify-between gap-2 border-y py-2">
+        <nav aria-label="Mês" className="flex items-center justify-between gap-2 border-b py-2">
           <Button asChild variant="ghost" size="icon" aria-label="Mês anterior">
-            <Link to="/" search={{ mes: shiftMonth(month, -1) }}>
+            <Link to="/lancamentos" search={{ mes: shiftMonth(month, -1) }}>
               <ChevronLeft />
             </Link>
           </Button>
           <h1 className="font-display text-xl font-medium first-letter:uppercase">{monthLabel(month)}</h1>
           <Button asChild variant="ghost" size="icon" aria-label="Próximo mês">
-            <Link to="/" search={{ mes: shiftMonth(month, 1) }}>
+            <Link to="/lancamentos" search={{ mes: shiftMonth(month, 1) }}>
               <ChevronRight />
             </Link>
           </Button>
