@@ -3,9 +3,10 @@ import { LumiMark } from "@/components/lumi/LumiMark";
 import { LUMI_GREETING } from "@/lib/lumi/chat-protocol";
 
 const sampleRows = [
-  ["Moradia", "R$ 2.220,00"],
-  ["Mercado", "R$ 1.133,10"],
-  ["Transporte", "R$ 472,10"],
+  ["Plaid Checking", "saldo", "US$ 110,00"],
+  ["Plaid Saving", "saldo", "US$ 210,00"],
+  ["Plaid Credit Card", "dívida", "US$ 410,00"],
+  ["Plaid Business Credit Card", "dívida", "US$ 5.020,00"],
 ];
 
 export function Landing({ errorDescription, hasError }: { hasError: boolean; errorDescription?: string }) {
@@ -23,8 +24,8 @@ export function Landing({ errorDescription, hasError }: { hasError: boolean; err
             Converse com o seu dinheiro.
           </h1>
           <p className="mt-6 max-w-md text-lg text-muted-foreground">
-            Pergunte à Lumi sobre suas contas, saldos e gastos e receba respostas claras, em português, com
-            tabelas e resumos.
+            Pergunte à Lumi sobre contas, saldos e dívidas e receba respostas claras, em português, com
+            tabelas, cartões e resumos.
           </p>
 
           {hasError && (
@@ -39,7 +40,8 @@ export function Landing({ errorDescription, hasError }: { hasError: boolean; err
             <AuthButtons />
           </div>
           <p className="mt-4 max-w-md text-sm text-muted-foreground">
-            Versão de demonstração: a Lumi responde com dados fictícios e não se conecta a bancos.
+            Modo de demonstração local: a Lumi responde com uma amostra de dados fictícios e ainda não está
+            conectada à Plaid, à Pluggy nem a nenhum banco.
           </p>
         </div>
 
@@ -49,17 +51,22 @@ export function Landing({ errorDescription, hasError }: { hasError: boolean; err
             <p className="font-display text-lg leading-snug">{LUMI_GREETING}</p>
           </div>
           <p className="mt-5 ml-auto w-fit rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground">
-            Quais categorias concentram meus gastos?
+            Quais são minhas contas?
           </p>
           <div className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-3">
             <LumiMark className="size-7" />
             <div>
-              <p>Neste mês, moradia lidera os seus gastos.</p>
+              <p>A amostra de demonstração tem quatro contas.</p>
               <ul className="mt-3">
-                {sampleRows.map(([category, total]) => (
-                  <li key={category} className="flex justify-between gap-4 border-t border-dashed py-2 text-sm">
-                    <span>{category}</span>
-                    <span className="tabular-nums">{total}</span>
+                {sampleRows.map(([name, label, total]) => (
+                  <li
+                    key={name}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-4 border-t border-dashed py-2 text-sm"
+                  >
+                    <span className="truncate">{name}</span>
+                    <span className="tabular-nums">
+                      <span className="text-muted-foreground">{label}</span> {total}
+                    </span>
                   </li>
                 ))}
               </ul>

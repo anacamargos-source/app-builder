@@ -1,7 +1,15 @@
 import { z } from "zod";
 
-import { formatBRL, isValidMonth, monthLabel, monthRange, shiftMonth } from "@/lib/finance";
+import { formatMoney, isValidMonth, monthLabel, monthRange, shiftMonth, type Currency } from "@/lib/finance";
 import type { Account, FinanceSource, LumiTransaction } from "@/lib/lumi/types";
+import {
+  NOT_REPORTED,
+  type AccountView,
+  type AccountsOutput,
+  type AmountView,
+  type BalancesOutput,
+  type UnavailableOutput,
+} from "@/lib/lumi/views";
 
 /**
  * Lumi's tools, described the way MCP describes tools (name, description, JSON Schema input).
@@ -18,101 +26,149 @@ export type LumiTool = {
 
 export type ToolContext = { today: string };
 
-const monthProp = {
-  type: ["string", "null"],
-  description: "Mês no formato AAAA-MM. Use null para o mês atual.",
-};
-
 function schema(properties: Record<string, unknown>) {
   return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
-}
-
-const monthInput = z.string().nullish();
-
-function resolveMonth(value: string | null | undefined, ctx: ToolContext): string {
-  return isValidMonth(value) ? value : ctx.today.slice(0, 7);
 }
 
 const TYPE_LABEL: Record<Account["type"], string> = {
   checking: "Conta corrente",
   savings: "Poupança",
   credit_card: "Cartão de crédito",
-  investment: "Investimentos",
 };
+
+function isCard(account: Account): boolean {
+  return account.type === "credit_card";
+}
 
 export type BalanceSummary = {
+  /** Money in checking and savings accounts. */
+  balance_cents: number;
+  /** Part of that money free to use, counting only accounts that report it. */
   available_cents: number;
-  invested_cents: number;
-  card_bill_cents: number;
-  net_worth_cents: number;
+  /** Amount owed on credit cards. */
+  debt_cents: number;
+  /** Credit still free, counting only cards that report it. */
+  available_credit_cents: number;
+  /** Sum of the reported limits; null when no card reports one. */
+  credit_limit_cents: number | null;
+  /** Names of the accounts that do not report each figure. */
+  missing: { available: string[]; available_credit: string[]; credit_limit: string[] };
 };
 
-/** Available = checking + savings; net worth = everything held minus the card bill. */
+/** Money held, debts and credit are added up separately and never netted against each other. */
 export function summarizeBalances(accounts: readonly Account[]): BalanceSummary {
-  let available = 0;
-  let invested = 0;
-  let bill = 0;
-  for (const account of accounts) {
-    if (account.type === "checking" || account.type === "savings") available += account.balance_cents;
-    else if (account.type === "investment") invested += account.balance_cents;
-    else bill += -account.balance_cents;
-  }
-  return {
-    available_cents: available,
-    invested_cents: invested,
-    card_bill_cents: bill,
-    net_worth_cents: available + invested - bill,
+  const summary: BalanceSummary = {
+    balance_cents: 0,
+    available_cents: 0,
+    debt_cents: 0,
+    available_credit_cents: 0,
+    credit_limit_cents: null,
+    missing: { available: [], available_credit: [], credit_limit: [] },
   };
-}
-
-export function monthTotals(rows: readonly LumiTransaction[]) {
-  let income = 0;
-  let expense = 0;
-  for (const row of rows) {
-    if (row.kind === "income") income += row.amount_cents;
-    else expense += row.amount_cents;
+  for (const account of accounts) {
+    if (isCard(account)) {
+      summary.debt_cents += account.current_cents;
+      if (account.available_cents === null) summary.missing.available_credit.push(account.name);
+      else summary.available_credit_cents += account.available_cents;
+      if (account.credit_limit_cents === null) summary.missing.credit_limit.push(account.name);
+      else summary.credit_limit_cents = (summary.credit_limit_cents ?? 0) + account.credit_limit_cents;
+    } else {
+      summary.balance_cents += account.current_cents;
+      if (account.available_cents === null) summary.missing.available.push(account.name);
+      else summary.available_cents += account.available_cents;
+    }
   }
-  return { income_cents: income, expense_cents: expense, balance_cents: income - expense };
+  return summary;
 }
 
-export function topExpenses(rows: readonly LumiTransaction[], limit: number): LumiTransaction[] {
+/** Newest first, optionally for one account. */
+export function latestTransactions(
+  rows: readonly LumiTransaction[],
+  limit: number,
+  accountId?: string | null,
+): LumiTransaction[] {
   return rows
-    .filter((row) => row.kind === "expense")
-    .sort((a, b) => b.amount_cents - a.amount_cents)
+    .filter((row) => !accountId || row.account_id === accountId)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
     .slice(0, limit);
 }
 
-export function expensesByCategory(rows: readonly LumiTransaction[]) {
-  const totals = new Map<string, number>();
-  let all = 0;
+/** Money in and money out per category, largest movement first. */
+export function movementsByCategory(rows: readonly LumiTransaction[]) {
+  const totals = new Map<string, { income_cents: number; expense_cents: number; count: number }>();
   for (const row of rows) {
-    if (row.kind !== "expense") continue;
-    totals.set(row.category, (totals.get(row.category) ?? 0) + row.amount_cents);
-    all += row.amount_cents;
+    const entry = totals.get(row.category) ?? { income_cents: 0, expense_cents: 0, count: 0 };
+    if (row.kind === "income") entry.income_cents += row.amount_cents;
+    else entry.expense_cents += row.amount_cents;
+    entry.count += 1;
+    totals.set(row.category, entry);
   }
   return [...totals.entries()]
-    .map(([category, total_cents]) => ({
-      category,
-      total_cents,
-      percent: all === 0 ? 0 : Math.round((total_cents / all) * 1000) / 10,
-    }))
-    .sort((a, b) => b.total_cents - a.total_cents);
+    .map(([category, entry]) => ({ category, ...entry }))
+    .sort((a, b) => b.income_cents + b.expense_cents - (a.income_cents + a.expense_cents));
 }
 
-function accountView(account: Account) {
+function money(cents: number | null, currency: Currency): string {
+  return cents === null ? NOT_REPORTED : formatMoney(cents, currency);
+}
+
+function accountView(account: Account): AccountView {
+  const valores: AmountView[] = isCard(account)
+    ? [
+        { rotulo: "Dívida", valor: money(account.current_cents, account.currency), natureza: "divida" },
+        { rotulo: "Crédito disponível", valor: money(account.available_cents, account.currency), natureza: "credito" },
+        { rotulo: "Limite de crédito", valor: money(account.credit_limit_cents, account.currency), natureza: "limite" },
+      ]
+    : [
+        { rotulo: "Saldo", valor: money(account.current_cents, account.currency), natureza: "dinheiro" },
+        { rotulo: "Disponível", valor: money(account.available_cents, account.currency), natureza: "dinheiro" },
+      ];
+  return { id: account.id, nome: account.name, tipo: TYPE_LABEL[account.type], valores };
+}
+
+function listNames(names: readonly string[]): string {
+  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} e ${names.at(-1) ?? ""}`;
+}
+
+function balancesOutput(accounts: readonly Account[]): BalancesOutput {
+  const summary = summarizeBalances(accounts);
+  const currency = accounts[0]?.currency ?? "USD";
+  const cards = accounts.filter(isCard);
+  const observacoes: string[] = [];
+  const { missing } = summary;
+  if (missing.available.length > 0) {
+    observacoes.push(`Valor disponível não informado para: ${listNames(missing.available)}.`);
+  }
+  if (missing.available_credit.length > 0) {
+    observacoes.push(
+      `Crédito disponível não informado para: ${listNames(missing.available_credit)}. O total de crédito disponível considera só os cartões que informam esse valor.`,
+    );
+  }
+  if (cards.length > 0 && missing.credit_limit.length === cards.length) {
+    observacoes.push("Nenhum cartão informa o limite de crédito total.");
+  } else if (missing.credit_limit.length > 0) {
+    observacoes.push(`Limite de crédito não informado para: ${listNames(missing.credit_limit)}.`);
+  }
   return {
-    id: account.id,
-    nome: account.name,
-    instituicao: account.institution,
-    tipo: TYPE_LABEL[account.type],
-    saldo: formatBRL(account.balance_cents),
-    ...(account.credit_limit_cents !== undefined
-      ? {
-          fatura_atual: formatBRL(-account.balance_cents),
-          limite: formatBRL(account.credit_limit_cents),
-          limite_disponivel: formatBRL(account.credit_limit_cents + account.balance_cents),
-        }
-      : {}),
+    resumo: [
+      { rotulo: "Saldo em conta", valor: money(summary.balance_cents, currency), natureza: "dinheiro" },
+      { rotulo: "Dinheiro disponível", valor: money(summary.available_cents, currency), natureza: "dinheiro" },
+      { rotulo: "Dívidas no cartão", valor: money(summary.debt_cents, currency), natureza: "divida" },
+      { rotulo: "Crédito disponível", valor: money(summary.available_credit_cents, currency), natureza: "credito" },
+      { rotulo: "Limite de crédito", valor: money(summary.credit_limit_cents, currency), natureza: "limite" },
+    ],
+    observacoes,
+    contas: accounts.map(accountView),
+  };
+}
+
+function transactionsUnavailable(source: FinanceSource): UnavailableOutput {
+  return {
+    disponivel: false,
+    aviso:
+      source.kind === "demo"
+        ? "A amostra local de demonstração traz apenas contas e saldos. Ela não inclui transações, então não há movimentações nem categorias para mostrar."
+        : "Esta fonte de dados não fornece transações.",
   };
 }
 
@@ -121,148 +177,80 @@ function transactionView(row: LumiTransaction, accounts: readonly Account[]) {
     data: row.date,
     descricao: row.description,
     categoria: row.category,
-    tipo: row.kind === "income" ? "ganho" : "gasto",
-    valor: formatBRL(row.amount_cents),
+    tipo: row.kind === "income" ? "entrada" : "saída",
+    valor: formatMoney(row.amount_cents, row.currency),
     conta: accounts.find((account) => account.id === row.account_id)?.name ?? row.account_id,
   };
 }
 
-async function monthRows(source: FinanceSource, month: string) {
-  return source.listTransactions(monthRange(month));
-}
+const RECENT_MONTHS = 3;
 
 export const LUMI_TOOLS: readonly LumiTool[] = [
   {
     name: "listar_contas",
     label: "Consultando contas",
-    description: "Lista as contas do usuário com instituição, tipo e saldo de cada uma.",
-    inputSchema: schema({}),
-    run: async (source) => ({ contas: (await source.listAccounts()).map(accountView) }),
-  },
-  {
-    name: "consultar_saldo",
-    label: "Consultando saldo",
     description:
-      "Saldo atual: disponível (conta corrente + poupança), investido, fatura do cartão e patrimônio líquido, com o saldo de cada conta.",
+      "Lista as contas do usuário com tipo e valores de cada uma: saldo e disponível (contas), dívida, crédito disponível e limite (cartões).",
     inputSchema: schema({}),
-    run: async (source) => {
-      const accounts = await source.listAccounts();
-      const summary = summarizeBalances(accounts);
-      return {
-        saldo_disponivel: formatBRL(summary.available_cents),
-        investimentos: formatBRL(summary.invested_cents),
-        fatura_do_cartao: formatBRL(summary.card_bill_cents),
-        patrimonio_liquido: formatBRL(summary.net_worth_cents),
-        contas: accounts.map(accountView),
-      };
-    },
+    run: async (source): Promise<AccountsOutput> => ({ contas: (await source.listAccounts()).map(accountView) }),
   },
   {
-    name: "resumo_do_mes",
-    label: "Calculando o resumo do mês",
-    description: "Total de ganhos, total de gastos e resultado de um mês, com comparação ao mês anterior.",
-    inputSchema: schema({ mes: monthProp }),
-    run: async (source, raw, ctx) => {
-      const month = resolveMonth(z.object({ mes: monthInput }).parse(raw).mes, ctx);
-      const previous = shiftMonth(month, -1);
-      const [current, before] = await Promise.all([monthRows(source, month), monthRows(source, previous)]);
-      const totals = monthTotals(current);
-      const prior = monthTotals(before);
-      return {
-        mes: monthLabel(month),
-        parcial: month === ctx.today.slice(0, 7) ? `até ${ctx.today}` : null,
-        ganhos: formatBRL(totals.income_cents),
-        gastos: formatBRL(totals.expense_cents),
-        resultado: formatBRL(totals.balance_cents),
-        lancamentos: current.length,
-        mes_anterior: {
-          mes: monthLabel(previous),
-          ganhos: formatBRL(prior.income_cents),
-          gastos: formatBRL(prior.expense_cents),
-          resultado: formatBRL(prior.balance_cents),
-        },
-      };
-    },
+    name: "consultar_saldos",
+    label: "Consultando saldos",
+    description:
+      "Totais já somados, separando dinheiro em conta, dinheiro disponível, dívidas no cartão, crédito disponível e limite de crédito, além dos valores de cada conta.",
+    inputSchema: schema({}),
+    run: async (source): Promise<BalancesOutput> => balancesOutput(await source.listAccounts()),
   },
   {
-    name: "maiores_despesas",
-    label: "Buscando as maiores despesas",
-    description: "As maiores despesas de um mês, da maior para a menor.",
+    name: "ultimas_transacoes",
+    label: "Buscando últimas transações",
+    description:
+      "As transações mais recentes, da mais nova para a mais antiga, com filtro opcional por conta. Informa quando a fonte de dados não tem transações.",
     inputSchema: schema({
-      mes: monthProp,
-      limite: { type: ["integer", "null"], description: "Quantas despesas trazer (1 a 20). Use null para 5." },
+      conta_id: { type: ["string", "null"], description: "Id da conta (de listar_contas), ou null para todas." },
+      limite: { type: ["integer", "null"], description: "Quantas transações trazer (1 a 50). Use null para 10." },
     }),
     run: async (source, raw, ctx) => {
-      const input = z.object({ mes: monthInput, limite: z.number().int().nullish() }).parse(raw);
-      const month = resolveMonth(input.mes, ctx);
-      const limit = Math.min(20, Math.max(1, input.limite ?? 5));
-      const [rows, accounts] = await Promise.all([monthRows(source, month), source.listAccounts()]);
+      const input = z.object({ conta_id: z.string().nullish(), limite: z.number().int().nullish() }).parse(raw);
+      if (!source.hasTransactions) return transactionsUnavailable(source);
+      const limit = Math.min(50, Math.max(1, input.limite ?? 10));
+      const month = ctx.today.slice(0, 7);
+      const range = { from: monthRange(shiftMonth(month, 1 - RECENT_MONTHS)).from, to: monthRange(month).to };
+      const [rows, accounts] = await Promise.all([source.listTransactions(range), source.listAccounts()]);
+      const latest = latestTransactions(rows, limit, input.conta_id);
       return {
-        mes: monthLabel(month),
-        despesas: topExpenses(rows, limit).map((row) => transactionView(row, accounts)),
+        disponivel: true,
+        periodo: `últimos ${RECENT_MONTHS} meses`,
+        encontradas: latest.length,
+        transacoes: latest.map((row) => transactionView(row, accounts)),
       };
     },
   },
   {
-    name: "gastos_por_categoria",
-    label: "Somando gastos por categoria",
-    description: "Total gasto em cada categoria em um mês, com a participação percentual de cada uma.",
-    inputSchema: schema({ mes: monthProp }),
+    name: "movimentacoes_por_categoria",
+    label: "Somando movimentações por categoria",
+    description:
+      "Entradas e saídas de um mês somadas por categoria. Informa quando a fonte de dados não tem transações.",
+    inputSchema: schema({
+      mes: { type: ["string", "null"], description: "Mês no formato AAAA-MM. Use null para o mês atual." },
+    }),
     run: async (source, raw, ctx) => {
-      const month = resolveMonth(z.object({ mes: monthInput }).parse(raw).mes, ctx);
-      const rows = await monthRows(source, month);
+      const input = z.object({ mes: z.string().nullish() }).parse(raw);
+      if (!source.hasTransactions) return transactionsUnavailable(source);
+      const month = isValidMonth(input.mes) ? input.mes : ctx.today.slice(0, 7);
+      const rows = await source.listTransactions(monthRange(month));
+      const currency = rows[0]?.currency ?? "USD";
       return {
+        disponivel: true,
         mes: monthLabel(month),
-        total_gasto: formatBRL(monthTotals(rows).expense_cents),
-        categorias: expensesByCategory(rows).map((row) => ({
+        transacoes: rows.length,
+        categorias: movementsByCategory(rows).map((row) => ({
           categoria: row.category,
-          total: formatBRL(row.total_cents),
-          percentual: `${String(row.percent).replace(".", ",")}%`,
+          entradas: formatMoney(row.income_cents, currency),
+          saidas: formatMoney(row.expense_cents, currency),
+          transacoes: row.count,
         })),
-      };
-    },
-  },
-  {
-    name: "buscar_transacoes",
-    label: "Buscando transações",
-    description:
-      "Lista transações de um mês, com filtros opcionais por categoria, conta, tipo (gasto ou ganho) e texto da descrição.",
-    inputSchema: schema({
-      mes: monthProp,
-      categoria: { type: ["string", "null"], description: "Nome exato da categoria, ou null." },
-      conta_id: { type: ["string", "null"], description: "Id da conta (de listar_contas), ou null." },
-      tipo: { type: ["string", "null"], enum: ["gasto", "ganho", null], description: "gasto, ganho ou null." },
-      texto: { type: ["string", "null"], description: "Trecho da descrição a procurar, ou null." },
-      limite: { type: ["integer", "null"], description: "Máximo de transações (1 a 50). Use null para 20." },
-    }),
-    run: async (source, raw, ctx) => {
-      const input = z
-        .object({
-          mes: monthInput,
-          categoria: z.string().nullish(),
-          conta_id: z.string().nullish(),
-          tipo: z.enum(["gasto", "ganho"]).nullish(),
-          texto: z.string().nullish(),
-          limite: z.number().int().nullish(),
-        })
-        .parse(raw);
-      const month = resolveMonth(input.mes, ctx);
-      const limit = Math.min(50, Math.max(1, input.limite ?? 20));
-      const text = input.texto?.trim().toLowerCase();
-      const category = input.categoria?.trim().toLowerCase();
-      const [rows, accounts] = await Promise.all([monthRows(source, month), source.listAccounts()]);
-      const matches = rows.filter(
-        (row) =>
-          (!category || row.category.toLowerCase() === category) &&
-          (!input.conta_id || row.account_id === input.conta_id) &&
-          (!input.tipo || (input.tipo === "ganho") === (row.kind === "income")) &&
-          (!text || row.description.toLowerCase().includes(text)),
-      );
-      return {
-        mes: monthLabel(month),
-        encontradas: matches.length,
-        soma: formatBRL(matches.reduce((sum, row) => sum + row.amount_cents, 0)),
-        transacoes: matches.slice(0, limit).map((row) => transactionView(row, accounts)),
       };
     },
   },

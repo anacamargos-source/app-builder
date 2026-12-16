@@ -43,11 +43,17 @@ const storedSchema = z.array(
 const MAX_STORED = 80;
 
 function storageKey(userId: string): string {
-  return `lumi:conversa:${userId}`;
+  return `lumi:conversa:v2:${userId}`;
+}
+
+/** Conversations saved before the dollar sample quote figures that no longer exist. */
+function dropLegacy(userId: string): void {
+  window.localStorage.removeItem(`lumi:conversa:${userId}`);
 }
 
 function load(userId: string): LumiMessage[] {
   try {
+    dropLegacy(userId);
     const raw = window.localStorage.getItem(storageKey(userId));
     if (!raw) return [];
     const parsed = storedSchema.safeParse(JSON.parse(raw));

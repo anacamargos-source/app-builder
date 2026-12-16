@@ -42,6 +42,18 @@ export function formatBRL(cents: number): string {
   return brl.format(cents / 100).replace(/\u00a0/g, " ");
 }
 
+export type Currency = "USD" | "BRL";
+
+const formatters: Record<Currency, Intl.NumberFormat> = {
+  BRL: brl,
+  USD: new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD" }),
+};
+
+/** Money in its own currency, written the Brazilian way: "US$ 110,00", "R$ 110,00". Never converts. */
+export function formatMoney(cents: number, currency: Currency): string {
+  return formatters[currency].format(cents / 100).replace(/\u00a0/g, " ");
+}
+
 export type Summary = { income: number; expense: number; balance: number };
 
 /** The month's balance is everything earned minus everything spent. */
