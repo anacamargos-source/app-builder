@@ -35,7 +35,7 @@ export type LumiTransaction = {
 export interface FinanceSource {
   readonly id: string;
   readonly label: string;
-  readonly kind: "demo" | "mcp";
+  readonly kind: "demo" | "mcp" | "supabase";
   /** False when the source has no transaction data at all; tools then report the limitation. */
   readonly hasTransactions: boolean;
   listAccounts(): Promise<Account[]>;
