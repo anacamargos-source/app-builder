@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { formatMoney, isValidMonth, monthLabel, monthRange, shiftMonth, type Currency } from "@/lib/finance";
+import { expensePercentages, formatMoney, isValidMonth, monthLabel, monthRange, shiftMonth, type Currency } from "@/lib/finance";
 import type { Account, FinanceSource, LumiTransaction } from "@/lib/lumi/types";
 import {
   NOT_REPORTED,
@@ -236,7 +236,7 @@ export const LUMI_TOOLS: readonly LumiTool[] = [
     name: "movimentacoes_por_categoria",
     label: "Somando movimentações por categoria",
     description:
-      "Entradas e saídas de um mês somadas por categoria. Informa quando a fonte de dados não tem transações.",
+      "Entradas e saídas de um mês somadas por categoria. Nos lançamentos reais em BRL, calcula despesas / receitas * 100 e o percentual restante da receita. Informa quando não há receitas ou dados suficientes para calcular.",
     inputSchema: schema({
       mes: { type: ["string", "null"], description: "Mês no formato AAAA-MM. Use null para o mês atual." },
     }),
@@ -258,6 +258,9 @@ export const LUMI_TOOLS: readonly LumiTool[] = [
         return {
           disponivel: true,
           mes: monthLabel(month),
+          percentuais: source.kind === "supabase"
+            ? expensePercentages(income, expense)
+            : { disponivel: false, aviso: "Os percentuais estão disponíveis exclusivamente para os lançamentos reais em BRL." },
           resumo: [
             { rotulo: "Entradas", valor: formatMoney(income, "BRL"), natureza: "dinheiro" },
             { rotulo: "Saídas", valor: formatMoney(expense, "BRL"), natureza: "divida" },

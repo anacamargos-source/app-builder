@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBRL, monthRange, parseAmountToCents, shiftMonth, summarize } from "@/lib/finance";
+import { expensePercentages, formatBRL, monthRange, parseAmountToCents, shiftMonth, summarize } from "@/lib/finance";
 
 describe("saldo do mês", () => {
   it("is what was earned minus what was spent", () => {
@@ -14,6 +14,28 @@ describe("saldo do mês", () => {
 
   it("goes negative when spending passes earnings", () => {
     expect(summarize([{ kind: "expense", total_cents: 1000 }]).balance).toBe(-1000);
+  });
+});
+
+describe("percentuais de despesas e receita restante", () => {
+  it("divides expenses by income and reports the remaining share", () => {
+    expect(expensePercentages(300000, 125050)).toEqual({ disponivel: true, despesas_sobre_receitas: "41,68%", receita_restante: "58,32%" });
+  });
+  it("reports percentages unavailable when income is zero, including an empty period", () => {
+    for (const expense of [0, 10000]) {
+      expect(expensePercentages(0, expense)).toEqual({ disponivel: false, aviso: "Não há receitas no período. O percentual de despesas e o percentual restante não podem ser calculados." });
+    }
+  });
+  it("does not cap expenses or hide negative remaining income", () => {
+    expect(expensePercentages(10000, 15000)).toEqual({ disponivel: true, despesas_sobre_receitas: "150,00%", receita_restante: "-50,00%" });
+  });
+  it("reports full remaining income without expenses", () => {
+    expect(expensePercentages(10000, 0)).toEqual({ disponivel: true, despesas_sobre_receitas: "0,00%", receita_restante: "100,00%" });
+  });
+  it("refuses uncomputable or invalid amounts", () => {
+    for (const [income, expense] of [[NaN, 100], [100, Infinity], [-100, 100], [100, -1], [1.5, 1], [Number.MAX_SAFE_INTEGER + 1, 1]]) {
+      expect(expensePercentages(income!, expense!)).toMatchObject({ disponivel: false });
+    }
   });
 });
 

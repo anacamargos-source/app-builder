@@ -52,6 +52,7 @@ describe("fonte de lançamentos reais", () => {
     expect(output).toMatchObject({ resumo: [
       { valor: "R$ 3.000,00" }, { valor: "R$ 1.250,50" }, { valor: "R$ 1.749,50" },
     ] });
+    expect(output).toMatchObject({ percentuais: { disponivel: true, despesas_sobre_receitas: "41,68%", receita_restante: "58,32%" } });
     expect(client.rpc).toHaveBeenCalledWith("transaction_totals", { from_date: "2026-12-01", to_date: "2027-01-01" });
     expect(q.select).not.toHaveBeenCalled();
   });
@@ -59,6 +60,18 @@ describe("fonte de lançamentos reais", () => {
     const { source } = fixture(true);
     await expect(source.listTransactions({ from: "2026-12-01", to: "2027-01-01" })).rejects.toThrow();
     await expect(source.categoryTotals?.({ from: "2026-12-01", to: "2027-01-01" })).rejects.toThrow();
+  });
+  it("reports no income without losing the real expense totals", async () => {
+    const { source, client } = fixture();
+    client.rpc.mockResolvedValueOnce({ data: [{ kind: "expense", category: "Moradia", total_cents: 125050 }], error: null });
+    const output = await findTool("movimentacoes_por_categoria")?.run(source, { mes: "2026-12" }, { today: "2026-12-16" });
+    expect(output).toMatchObject({ percentuais: { disponivel: false }, resumo: [{ valor: "R$ 0,00" }, { valor: "R$ 1.250,50" }, { valor: "-R$ 1.250,50" }] });
+    expect(JSON.stringify(output)).not.toContain("US$");
+  });
+  it("does not calculate percentages for an MCP or demonstration source", async () => {
+    const { source } = fixture();
+    const output = await findTool("movimentacoes_por_categoria")?.run({ ...source, kind: "demo" }, { mes: "2026-12" }, { today: "2026-12-16" });
+    expect(output).toMatchObject({ percentuais: { disponivel: false } });
   });
   it("fails closed without a session or access token", async () => {
     vi.mocked(authenticateRequest).mockResolvedValueOnce(null);

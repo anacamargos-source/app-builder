@@ -56,6 +56,24 @@ export function formatMoney(cents: number, currency: Currency): string {
 
 export type Summary = { income: number; expense: number; balance: number };
 
+/** Uses integer cents; zero income has no defined percentage. Never caps overspending. */
+export function expensePercentages(incomeCents: number, expenseCents: number) {
+  if (!Number.isSafeInteger(incomeCents) || !Number.isSafeInteger(expenseCents) || incomeCents < 0 || expenseCents < 0) {
+    return { disponivel: false as const, aviso: "Não foi possível calcular os percentuais: valores inválidos no período." };
+  }
+  if (incomeCents === 0) {
+    return { disponivel: false as const, aviso: "Não há receitas no período. O percentual de despesas e o percentual restante não podem ser calculados." };
+  }
+  const expense = (expenseCents / incomeCents) * 100;
+  const remaining = 100 - expense;
+  const format = (value: number) => `${new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}%`;
+  return {
+    disponivel: true as const,
+    despesas_sobre_receitas: format(expense),
+    receita_restante: format(remaining),
+  };
+}
+
 /** The month's balance is everything earned minus everything spent. */
 export function summarize(rows: ReadonlyArray<{ kind: string; total_cents: number }>): Summary {
   let income = 0;
