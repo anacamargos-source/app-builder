@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as ApiPlaidRouteImport } from './routes/api/plaid'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
+import { Route as ApiSrcRoutesApiPlaidRouteImport } from './routes/api/src/routes/api/plaid'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -29,9 +31,19 @@ const ApiChatRoute = ApiChatRouteImport.update({
   path: '/api/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPlaidRoute = ApiPlaidRouteImport.update({
+  id: '/api/plaid',
+  path: '/api/plaid',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSrcRoutesApiPlaidRoute = ApiSrcRoutesApiPlaidRouteImport.update({
+  id: '/api/src/routes/api/plaid',
+  path: '/api/src/routes/api/plaid',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -39,34 +51,61 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/lancamentos': typeof LancamentosRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/plaid': typeof ApiPlaidRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/src/routes/api/plaid': typeof ApiSrcRoutesApiPlaidRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/lancamentos': typeof LancamentosRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/plaid': typeof ApiPlaidRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/src/routes/api/plaid': typeof ApiSrcRoutesApiPlaidRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/lancamentos': typeof LancamentosRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/plaid': typeof ApiPlaidRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/src/routes/api/plaid': typeof ApiSrcRoutesApiPlaidRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/lancamentos' | '/api/chat' | '/api/auth/$'
+  fullPaths:
+    | '/'
+    | '/lancamentos'
+    | '/api/chat'
+    | '/api/plaid'
+    | '/api/auth/$'
+    | '/api/src/routes/api/plaid'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/lancamentos' | '/api/chat' | '/api/auth/$'
-  id: '__root__' | '/' | '/lancamentos' | '/api/chat' | '/api/auth/$'
+  to:
+    | '/'
+    | '/lancamentos'
+    | '/api/chat'
+    | '/api/plaid'
+    | '/api/auth/$'
+    | '/api/src/routes/api/plaid'
+  id:
+    | '__root__'
+    | '/'
+    | '/lancamentos'
+    | '/api/chat'
+    | '/api/plaid'
+    | '/api/auth/$'
+    | '/api/src/routes/api/plaid'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LancamentosRoute: typeof LancamentosRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiPlaidRoute: typeof ApiPlaidRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiSrcRoutesApiPlaidRoute: typeof ApiSrcRoutesApiPlaidRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -92,11 +131,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/plaid': {
+      id: '/api/plaid'
+      path: '/api/plaid'
+      fullPath: '/api/plaid'
+      preLoaderRoute: typeof ApiPlaidRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/src/routes/api/plaid': {
+      id: '/api/src/routes/api/plaid'
+      path: '/api/src/routes/api/plaid'
+      fullPath: '/api/src/routes/api/plaid'
+      preLoaderRoute: typeof ApiSrcRoutesApiPlaidRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -106,7 +159,9 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LancamentosRoute: LancamentosRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiPlaidRoute: ApiPlaidRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiSrcRoutesApiPlaidRoute: ApiSrcRoutesApiPlaidRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
